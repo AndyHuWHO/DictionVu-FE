@@ -23,53 +23,47 @@ type Props = {
 };
 
 function VideoItem({ media, isVisible, isTabFocused, height }: Props) {
-  const [showOverlay, setShowOverlay] = useState(false);
-  const [isPaused, setIsPaused] = useState(!isVisible || !isTabFocused);
+  const isActiveRow = isVisible && isTabFocused;
+  const [pausedByUser, setPausedByUser] = useState(false);
   const [contentFit, setContentFit] = useState<"contain" | "cover">("contain");
   const [playbackSpeed, setPlaybackSpeed] = useState(1.0);
   const { data: userProfile } = useGetUserProfileQuery(media.authUserId);
 
   const player = useVideoPlayer(media.objectPresignedGetUrl, (player) => {
     player.loop = true;
-    if (isVisible && isTabFocused && !isPaused) {
-      player.replay();
-      // player.play();
-    } else {
-      player.pause();
-    }
   });
 
   useEffect(() => {
     if (!player) return;
+    if (!isActiveRow || pausedByUser) return;
     player.playbackRate = playbackSpeed;
-  }, [player, playbackSpeed]);
+  }, [player, playbackSpeed, isActiveRow, pausedByUser]);
 
-  // Auto play/pause based on visibility and tab focus
+  // Restart playback when the row becomes active.
   useEffect(() => {
-    const shouldPlay = isVisible && isTabFocused;
-    if (shouldPlay && isPaused) {
-      setIsPaused(false);
-      player.replay();
-      // player.play();
-      setPlaybackSpeed(1.0);
-      setShowOverlay(false);
-    } else if (!shouldPlay) {
+    if (!isActiveRow) {
       player.pause();
-      setIsPaused(true);
+      setPausedByUser(false);
+      return;
     }
-  }, [isVisible, isTabFocused]);
 
+    setPlaybackSpeed(1.0);
+    player.replay();
+  }, [isActiveRow, player]);
+
+  // Treat leaving the app like tapping Pause on the active video.
   useEffect(() => {
-    if (!isVisible) return;
-    const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active" && isTabFocused) {
-        player.play();
-        setIsPaused((p) => (p ? false : p));
-        setShowOverlay(false);
+    if (!isActiveRow || pausedByUser) return;
+
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "background") {
+        player.pause();
+        setPausedByUser(true);
       }
     });
-    return () => sub.remove();
-  }, [isVisible, isTabFocused, player]);
+
+    return () => subscription.remove();
+  }, [isActiveRow, pausedByUser, player]);
 
   // Determine contentFit based on video dimensions
   useEffect(() => {
@@ -113,14 +107,14 @@ function VideoItem({ media, isVisible, isTabFocused, height }: Props) {
   }, [media.thumbnailPresignedGetUrl, media.objectPresignedGetUrl, player]);
 
   const handleTogglePlay = () => {
-    if (isPaused) {
+    if (!isActiveRow) return;
+
+    if (pausedByUser) {
       player.play();
-      setIsPaused(false);
-      setShowOverlay(false);
+      setPausedByUser(false);
     } else {
       player.pause();
-      setIsPaused(true);
-      setShowOverlay(true);
+      setPausedByUser(true);
     }
   };
 
@@ -137,7 +131,7 @@ function VideoItem({ media, isVisible, isTabFocused, height }: Props) {
           />
         )}
 
-        <PlayOverlay visible={showOverlay} />
+        <PlayOverlay visible={isActiveRow && pausedByUser} />
         <MediaInteractionColumn
           media={media}
           profileImageUrl={userProfile?.profileImageUrl}

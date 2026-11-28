@@ -3,7 +3,6 @@ import { memo } from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { MediaItem } from "@/redux/features/mediaUpload/types";
 import { VisitUserProfile } from "@/redux/apis/types/visitUserProfile";
-import { useRouter } from "expo-router";
 import { useSearchAction } from "@/hooks/useSearchAction";
 
 type Props = {
@@ -13,7 +12,6 @@ type Props = {
 
 function MediaMetadataPanel({ media, userProfile }: Props) {
   const { performSearch } = useSearchAction();
-  const router = useRouter();
 
   const handleWordPress = (word: string) => {
     performSearch(word, false);
@@ -23,7 +21,10 @@ function MediaMetadataPanel({ media, userProfile }: Props) {
       <Text style={styles.username}>
         @{userProfile?.profileName || "unknown"}
       </Text>
-      <Text style={styles.description}>{media.description}</Text>
+
+      {!!media.description?.trim() && (
+        <Text style={styles.description}>{media.description}</Text>
+      )}
 
       {!!media.words?.length && (
         <View style={styles.wordsContainer}>
@@ -62,22 +63,24 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontSize: 16,
     fontWeight: "bold",
-    // marginBottom: 4,
+    marginBottom: 6,
   },
   description: {
     color: "#fff",
-    fontSize: 16,
+    fontSize: 15,
+    marginBottom: 6,
   },
   tagLine: {
     color: "#ccc",
     fontSize: 16,
-    // marginTop: 4,
+    marginBottom: 6,
   },
 
   wordsContainer: {
     flexDirection: "row",
     flexWrap: "wrap",
     marginTop: 6,
+    marginBottom: 6,
     gap: 6,
   },
   wordChip: {
