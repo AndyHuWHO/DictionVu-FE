@@ -31,7 +31,7 @@ export default function LikedTopTabScreen() {
   const isAuthenticated = useSelector((state: RootState) => state.auth.token);
 
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || status === "loading" || status === "failed") return;
 
     if (
       totalPages == null ||
@@ -41,7 +41,7 @@ export default function LikedTopTabScreen() {
       console.log("Fetching media liked...");
       dispatch(fetchMediaLikedThunk({ token: isAuthenticated }));
     }
-  }, [dispatch, currentIndex, isAuthenticated]);
+  }, [dispatch, currentIndex, currentPage, totalPages, media.length, status, isAuthenticated]);
 
   // 👇 Show login prompt if not authenticated
   if (!isAuthenticated) {
@@ -61,7 +61,7 @@ export default function LikedTopTabScreen() {
   }
 
   // Normal loading/failure/render states when logged in
-  if (status === "loading") {
+  if (status === "loading" && media.length === 0) {
     return (
       <ThemedView style={styles.centered}>
         <ActivityIndicator size="large" />

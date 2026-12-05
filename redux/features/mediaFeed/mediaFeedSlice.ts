@@ -58,8 +58,7 @@ const mediaFeedSlice = createSlice({
       })
       .addCase(fetchMediaFeedThunk.fulfilled, (state, action) => {
         state.status = "succeeded";
-        state.items = [...state.items, ...action.payload.content].slice(-40);
-        state.currentFeedIndex = state.items.length - 1 - (action.payload.content.length);
+        state.items.push(...action.payload.content);
         state.totalPages = action.payload.totalPages;
         state.currentPage = action.payload.page;
         state.pageSize = action.payload.pageSize;

@@ -52,12 +52,15 @@ const mediaLikedSlice = createSlice({
       })
       .addCase(fetchMediaLikedThunk.fulfilled, (state, action) => {
         state.fetchStatus = "succeeded";
-        state.items = [...state.items, ...action.payload.content].slice(-20);
-        state.currentLikedIndex = state.items.length - 1 - (action.payload.content.length);
+        const seenIds = new Set(state.items.map((item) => item.id));
+        for (const item of action.payload.content) {
+          if (seenIds.has(item.id)) continue;
+          state.items.push(item);
+          seenIds.add(item.id);
+        }
         state.totalPages = action.payload.totalPages;
         state.currentPage = action.payload.page;
         state.pageSize = action.payload.pageSize;
-
       })
       .addCase(fetchMediaLikedThunk.rejected, (state, action) => {
         state.fetchStatus = "failed";
