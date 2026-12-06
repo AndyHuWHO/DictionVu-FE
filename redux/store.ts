@@ -5,6 +5,7 @@ import { visitProfileApi } from "./apis/visitProfileApi";
 import { likeMediaApi } from "./apis/likeMediaApi";
 import { unlikeMediaApi } from "./apis/unlikeMediaApi";
 import { deleteMediaApi } from "./apis/deleteMediaApi";
+import { updateMediaApi } from "./apis/updateMediaApi";
 import authReducer from "./features/auth/authSlice";
 import userReducer from "./features/user/userSlice";
 import mediaUploadReducer from "./features/mediaUpload/mediaUploadSlice";
@@ -20,6 +21,7 @@ export const store = configureStore({
     [likeMediaApi.reducerPath]: likeMediaApi.reducer,
     [unlikeMediaApi.reducerPath]: unlikeMediaApi.reducer,
     [deleteMediaApi.reducerPath]: deleteMediaApi.reducer,
+    [updateMediaApi.reducerPath]: updateMediaApi.reducer,
     auth: authReducer,
     user: userReducer,
     mediaUpload: mediaUploadReducer,
@@ -35,6 +37,7 @@ export const store = configureStore({
       likeMediaApi.middleware,
       unlikeMediaApi.middleware,
       deleteMediaApi.middleware,
+      updateMediaApi.middleware,
     ),
 });
 

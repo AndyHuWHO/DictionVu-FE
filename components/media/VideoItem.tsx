@@ -4,7 +4,6 @@ import {
   View,
   StyleSheet,
   TouchableWithoutFeedback,
-  Image,
   AppState,
 } from "react-native";
 import { VideoView, useVideoPlayer } from "expo-video";
@@ -25,7 +24,7 @@ type Props = {
 function VideoItem({ media, isVisible, isTabFocused, height }: Props) {
   const isActiveRow = isVisible && isTabFocused;
   const [pausedByUser, setPausedByUser] = useState(false);
-  const [contentFit, setContentFit] = useState<"contain" | "cover">("contain");
+  const contentFit = fitFromWH(media.width ?? undefined, media.height ?? undefined);
   const [playbackSpeed, setPlaybackSpeed] = useState(1.0);
   const { data: userProfile } = useGetUserProfileQuery(media.authUserId);
 
@@ -65,47 +64,6 @@ function VideoItem({ media, isVisible, isTabFocused, height }: Props) {
     return () => subscription.remove();
   }, [isActiveRow, pausedByUser, player]);
 
-  // Determine contentFit based on video dimensions
-  useEffect(() => {
-    let cancelled = false;
-    let interval: ReturnType<typeof setInterval> | null = null;
-
-    Image.getSize(
-      media.thumbnailPresignedGetUrl,
-      (w, h) => {
-        if (cancelled) return;
-        setContentFit(fitFromWH(w, h));
-      },
-      () => {
-        // Fallback: poll player.generateThumbnailsAsync
-        interval = setInterval(async () => {
-          if (cancelled) return;
-          try {
-            console.log(
-              "polling for video thumb dimensions! Slow! Server thumb not available!"
-            );
-            const thumbs = await player.generateThumbnailsAsync([0]);
-            const thumb = Array.isArray(thumbs) ? thumbs[0] : undefined;
-            if (thumb?.width && thumb?.height) {
-              setContentFit(fitFromWH(thumb.width, thumb.height));
-              if (interval) {
-                clearInterval(interval);
-                interval = null;
-              }
-            }
-          } catch {
-            // keep polling until we get dimensions or unmount
-          }
-        }, 200);
-      }
-    );
-
-    return () => {
-      cancelled = true;
-      if (interval) clearInterval(interval);
-    };
-  }, [media.thumbnailPresignedGetUrl, media.objectPresignedGetUrl, player]);
-
   const handleTogglePlay = () => {
     if (!isActiveRow) return;
 
@@ -121,15 +79,13 @@ function VideoItem({ media, isVisible, isTabFocused, height }: Props) {
   return (
     <TouchableWithoutFeedback onPress={handleTogglePlay}>
       <View style={[styles.videoContainer, { height }]}>
-        {contentFit && (
-          <VideoView
-            style={styles.video}
-            player={player}
-            contentFit={contentFit}
-            allowsPictureInPicture
-            nativeControls={false}
-          />
-        )}
+        <VideoView
+          style={styles.video}
+          player={player}
+          contentFit={contentFit}
+          allowsPictureInPicture
+          nativeControls={false}
+        />
 
         <PlayOverlay visible={isActiveRow && pausedByUser} />
         <MediaInteractionColumn

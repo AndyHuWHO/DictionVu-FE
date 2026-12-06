@@ -35,6 +35,8 @@ export interface MediaItem {
   authUserId: string;
   objectPresignedGetUrl: string;
   thumbnailPresignedGetUrl: string;
+  width?: number | null;
+  height?: number | null;
   description: string;
   words: string[];
   tags: string[];
