@@ -1,58 +1,50 @@
-import React from "react";
-import { View, TouchableOpacity, Text, StyleSheet, ViewStyle } from "react-native";
+import { StyleSheet, TouchableOpacity, View } from "react-native";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
-import MaterialCommunityIcons from "@expo/vector-icons/MaterialCommunityIcons";
-import FontAwesome5 from '@expo/vector-icons/FontAwesome5';
-import Ionicons from '@expo/vector-icons/Ionicons';
 
 type Props = {
   isRecording: boolean;
+  flipDisabled: boolean;
+  recordDisabled: boolean;
   onFlip: () => void;
   onRecordStart: () => void;
   onRecordStop: () => void;
-  onPickFromLibrary: () => void;
-  containerStyle?: ViewStyle;
 };
 
 export default function UploadControls({
   isRecording,
+  flipDisabled,
+  recordDisabled,
   onFlip,
   onRecordStart,
   onRecordStop,
-  onPickFromLibrary,
-  containerStyle,
 }: Props) {
   return (
-    <View style={[styles.controls, containerStyle]}>
+    <View style={styles.controls}>
       <TouchableOpacity
-        style={styles.flipButton}
-        onPress={onFlip}
+        style={[styles.flipButton, flipDisabled && styles.disabled]}
+        disabled={flipDisabled}
+        accessibilityRole="button"
         accessibilityLabel="Flip camera"
+        accessibilityState={{ disabled: flipDisabled }}
+        onPress={onFlip}
       >
-        <MaterialIcons name="flip-camera-ios" size={24} style={styles.flipIcon} />
+        <MaterialIcons name="flip-camera-ios" size={24} color="#fff" />
       </TouchableOpacity>
 
       <TouchableOpacity
-        style={[styles.recordButton, 
-          // isRecording && { backgroundColor: "#900" }
-        ]}
-        onPress={isRecording ? onRecordStop : onRecordStart}
+        style={[styles.recordButton, recordDisabled && styles.disabled]}
+        disabled={recordDisabled}
+        accessibilityRole="button"
         accessibilityLabel={isRecording ? "Stop recording" : "Start recording"}
+        accessibilityState={{ disabled: recordDisabled }}
+        onPress={isRecording ? onRecordStop : onRecordStart}
         activeOpacity={0.9}
       >
-        {isRecording ? (
-          <MaterialIcons name="radio-button-checked" size={74} color="white" />
-        ) : (
-          <Ionicons name="radio-button-on-outline" size={74} color="white" />
-        )}
-      </TouchableOpacity>
-
-      <TouchableOpacity
-        style={styles.galleryButton}
-        onPress={onPickFromLibrary}
-        accessibilityLabel="Pick from library"
-      >
-        <FontAwesome5 name="photo-video" size={24} style={styles.galleryText} />
+        <MaterialIcons
+          name={isRecording ? "radio-button-checked" : "radio-button-unchecked"}
+          size={74}
+          color="#fff"
+        />
       </TouchableOpacity>
     </View>
   );
@@ -62,28 +54,23 @@ const styles = StyleSheet.create({
   controls: {
     position: "absolute",
     bottom: 40,
-    left: 0,
-    right: 0,
-    width: "100%",
-    flexDirection: "row",
-    justifyContent: "space-around",
+    left: 24,
+    right: 24,
+    minHeight: 74,
     alignItems: "center",
-    zIndex: 10,
-  },
-  recordButton: {
-    padding: 0,
-    borderRadius: 50,
+    justifyContent: "center",
   },
   flipButton: {
+    position: "absolute",
+    left: 0,
     backgroundColor: "#00000066",
     padding: 10,
     borderRadius: 50,
   },
-  flipIcon: { color: "#fff" },
-  galleryButton: {
-    backgroundColor: "#00000066",
-    padding: 10,
+  recordButton: {
     borderRadius: 50,
   },
-  galleryText: { color: "#fff" },
+  disabled: {
+    opacity: 0.4,
+  },
 });

@@ -1,187 +1,174 @@
 // app/(modals)/upload/capture.tsx
-import { useRef, useState, useEffect } from "react";
-import { View, Text, TouchableOpacity, StyleSheet, Alert } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Alert,
+  AppState,
+  InteractionManager,
+  Linking,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import {
   CameraView,
   useCameraPermissions,
   useMicrophonePermissions,
-  CameraType,
+  type CameraType,
 } from "expo-camera";
-import * as ImagePicker from "expo-image-picker";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import Feather from "@expo/vector-icons/Feather";
 import { useIsFocused } from "@react-navigation/native";
-import { useFocusEffect } from "expo-router";
-import { InteractionManager } from "react-native";
 import UploadControls from "@/components/upload/UploadControls";
 import { fmtMMSS } from "@/utils/fmtMMSS";
-import { setStatusBarStyle } from "expo-status-bar";
+
+const MAX_SECONDS = 15;
 
 export default function UploadCaptureScreen() {
-  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
-  const [micPermission, requestMicPermission] = useMicrophonePermissions();
-  const [mediaLibraryPermission, requestMediaLibraryPermission] =
-    ImagePicker.useMediaLibraryPermissions();
+  const [cameraPermission, requestCameraPermission, getCameraPermission] =
+    useCameraPermissions();
+  const [micPermission, requestMicPermission, getMicPermission] =
+    useMicrophonePermissions();
 
   const [facing, setFacing] = useState<CameraType>("back");
+  const [isCameraReady, setIsCameraReady] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
+  const [isFinishing, setIsFinishing] = useState(false);
+  const [elapsedSec, setElapsedSec] = useState(0);
 
   const cameraRef = useRef<CameraView>(null);
+  const cancelRef = useRef(false);
+  const recordingInProgress = useRef(false);
   const router = useRouter();
   const isFocused = useIsFocused();
 
-  const MAX_SECONDS = 15;
-  const [elapsedSec, setElapsedSec] = useState(0);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const startTimer = () => {
-    stopTimer();
-    setElapsedSec(0);
-    timerRef.current = setInterval(() => {
-      setElapsedSec((s) => {
-        const next = s + 1;
-        if (next >= MAX_SECONDS) {
-          clearInterval(timerRef.current!);
-          timerRef.current = null;
-          return MAX_SECONDS;
-        }
-        return next;
-      });
+  const permissionsLoaded = cameraPermission !== null && micPermission !== null;
+  const hasCapturePermissions =
+    cameraPermission?.granted === true && micPermission?.granted === true;
+  const showCamera = isFocused && hasCapturePermissions;
+  const canUseCamera = showCamera && isCameraReady;
+  const recordDisabled = !canUseCamera || isFinishing;
+  const flipDisabled = !canUseCamera || isRecording || isFinishing;
+
+  useEffect(() => {
+    if (!showCamera) setIsCameraReady(false);
+  }, [showCamera]);
+
+  useFocusEffect(
+    useCallback(() => {
+      return () => {
+        cancelRef.current = true;
+      };
+    }, []),
+  );
+
+  useEffect(() => {
+    if (!isFocused) return;
+
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        void Promise.all([getCameraPermission(), getMicPermission()]).catch(
+          (error) => console.warn("Could not refresh capture permissions", error),
+        );
+      }
+    });
+
+    return () => subscription.remove();
+  }, [isFocused, getCameraPermission, getMicPermission]);
+
+  useEffect(() => {
+    if (!isRecording || isFinishing || !isFocused) return;
+
+    const timer = setInterval(() => {
+      setElapsedSec((seconds) => Math.min(seconds + 1, MAX_SECONDS));
     }, 1000);
-  };
 
-  const stopTimer = () => {
-    if (timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-    setElapsedSec(0);
-  };
+    return () => clearInterval(timer);
+  }, [isRecording, isFinishing, isFocused]);
 
-  const cancelRef = useRef(false);
   const handleClose = () => {
     cancelRef.current = true;
-    if (isRecording) {
+    if (recordingInProgress.current && !isFinishing) {
       try {
         cameraRef.current?.stopRecording();
-      } catch {}
+      } catch (error) {
+        console.warn("Could not stop recording on close", error);
+      }
     }
     router.dismiss();
   };
 
-  // useFocusEffect(() => {
-  //   setStatusBarStyle("light");
-  //   return () => {
-  //     setStatusBarStyle("auto");
-  //   };
-  // });
-
-  useEffect(() => {
-    const requestAllPermissions = async () => {
-      if (!cameraPermission?.granted) await requestCameraPermission();
-      if (!micPermission?.granted) await requestMicPermission();
-      if (!mediaLibraryPermission?.granted)
-        await requestMediaLibraryPermission();
-    };
-    requestAllPermissions();
-  }, []);
+  const handlePermissionPress = async (
+    canAskAgain: boolean,
+    requestPermission: () => Promise<unknown>,
+  ) => {
+    try {
+      if (canAskAgain) {
+        await requestPermission();
+      } else {
+        await Linking.openSettings();
+      }
+    } catch (error) {
+      console.warn("Could not open permission controls", error);
+      Alert.alert(
+        "Couldn’t update access",
+        "You can check Camera and Microphone access in Settings.",
+      );
+    }
+  };
 
   const startRecording = async () => {
-    if (!cameraRef.current || isRecording) return;
-
-    const availableLenses = await cameraRef.current.getAvailableLensesAsync();
-    console.log("Available Lenses:", availableLenses);
+    const camera = cameraRef.current;
+    if (!camera || !canUseCamera || recordingInProgress.current) return;
 
     cancelRef.current = false;
+    recordingInProgress.current = true;
+    setElapsedSec(0);
+    setIsRecording(true);
+
     try {
-      setIsRecording(true);
-      startTimer();
-      const video = await cameraRef.current.recordAsync({
-        maxDuration: MAX_SECONDS,
-      });
-
-      setIsRecording(false);
-
+      const video = await camera.recordAsync({ maxDuration: MAX_SECONDS });
       if (cancelRef.current || !video?.uri) return;
+      setIsFinishing(true);
 
-      await new Promise<void>((r) =>
-        InteractionManager.runAfterInteractions(() => r())
-      );
+      await new Promise<void>((resolve) => {
+        InteractionManager.runAfterInteractions(() => resolve());
+      });
+      if (cancelRef.current) return;
 
       router.push({
         pathname: "/(modals)/upload/preview",
-        params: {
-          contentUri: video?.uri,
-          type: "video",
-        },
+        params: { contentUri: video.uri, type: "video" },
       });
-      console.log("Video URI:", video?.uri);
-    } catch (err) {
-      console.error("Recording error:", err);
-      Alert.alert("Error", "Video recording failed.");
+    } catch (error) {
+      if (!cancelRef.current) {
+        console.error("Recording error:", error);
+        Alert.alert("Error", "Video recording failed.");
+      }
+    } finally {
+      recordingInProgress.current = false;
       setIsRecording(false);
-      stopTimer();
+      setIsFinishing(false);
+      setElapsedSec(0);
     }
   };
 
   const stopRecording = () => {
-    if (cameraRef.current) {
-      cameraRef.current.stopRecording();
-      // stopTimer();
+    const camera = cameraRef.current;
+    if (!camera || !isRecording || isFinishing) return;
+
+    try {
+      camera.stopRecording();
+      setIsFinishing(true);
+    } catch (error) {
+      console.error("Could not stop recording", error);
+      Alert.alert("Couldn’t stop recording", "Try pressing Stop again.");
     }
   };
-
-  const pickFromLibrary = async () => {
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: "videos",
-      allowsEditing: true,
-      videoMaxDuration: MAX_SECONDS,
-      quality: 0.7,
-      presentationStyle: ImagePicker.UIImagePickerPresentationStyle.FULL_SCREEN,
-      videoExportPreset: ImagePicker.VideoExportPreset.HighestQuality,
-    });
-
-    if (!result.canceled && result.assets && result.assets.length > 0) {
-      const asset = result.assets[0];
-      await new Promise<void>((r) =>
-        InteractionManager.runAfterInteractions(() => r())
-      );
-      router.push({
-        pathname: "/(modals)/upload/preview",
-        params: {
-          contentUri: asset.uri,
-          type: asset.type,
-        },
-      });
-    }
-  };
-
-  if (
-    !cameraPermission?.granted ||
-    !micPermission?.granted ||
-    !mediaLibraryPermission?.granted
-  ) {
-    return (
-      <View style={styles.permissionContainer}>
-        <Text style={styles.permissionText}>
-          Please grant Camera, Microphone, and Media Library permissions.
-        </Text>
-        <TouchableOpacity
-          onPress={async () => {
-            await requestCameraPermission();
-            await requestMicPermission();
-            await requestMediaLibraryPermission();
-          }}
-          style={styles.permissionButton}
-        >
-          <Text style={styles.permissionButtonText}>Grant Permissions</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
 
   return (
     <View style={styles.container}>
-      {isFocused && (
+      {showCamera && (
         <CameraView
           ref={cameraRef}
           style={StyleSheet.absoluteFill}
@@ -191,29 +178,91 @@ export default function UploadCaptureScreen() {
           videoQuality="720p"
           mute={false}
           autofocus="on"
-          selectedLens={"Back Camera"}
+          onCameraReady={() => setIsCameraReady(true)}
         />
       )}
+
+      {!hasCapturePermissions && (
+        <View style={styles.permissionContainer}>
+          <Text accessibilityRole="header" style={styles.permissionTitle}>
+            Get ready to record
+          </Text>
+          <Text style={styles.permissionText}>
+            {permissionsLoaded
+              ? "Enable camera and microphone access to record a video with sound."
+              : "Checking camera and microphone access…"}
+          </Text>
+
+          {cameraPermission && !cameraPermission.granted && (
+            <TouchableOpacity
+              style={styles.permissionButton}
+              accessibilityRole="button"
+              onPress={() =>
+                handlePermissionPress(
+                  cameraPermission.canAskAgain,
+                  requestCameraPermission,
+                )
+              }
+            >
+              <View style={styles.permissionIcon}>
+                <Feather name="camera" size={19} color="#b8e5f5" />
+              </View>
+              <Text style={styles.permissionButtonText}>
+                {cameraPermission.canAskAgain
+                  ? "Enable Camera"
+                  : "Access Camera"}
+              </Text>
+              <Feather name="chevron-right" size={18} color="#a4abb4" />
+            </TouchableOpacity>
+          )}
+
+          {micPermission && !micPermission.granted && (
+            <TouchableOpacity
+              style={styles.permissionButton}
+              accessibilityRole="button"
+              onPress={() =>
+                handlePermissionPress(
+                  micPermission.canAskAgain,
+                  requestMicPermission,
+                )
+              }
+            >
+              <View style={styles.permissionIcon}>
+                <Feather name="mic" size={19} color="#b8e5f5" />
+              </View>
+              <Text style={styles.permissionButtonText}>
+                {micPermission.canAskAgain
+                  ? "Enable Microphone"
+                  : "Access Microphone"}
+              </Text>
+              <Feather name="chevron-right" size={18} color="#a4abb4" />
+            </TouchableOpacity>
+          )}
+        </View>
+      )}
+
       <TouchableOpacity
         style={styles.closeButton}
         onPress={handleClose}
+        accessibilityRole="button"
         accessibilityLabel="Close"
       >
         <Feather name="x" size={28} style={styles.closeButtonIcon} />
       </TouchableOpacity>
-      {isRecording && (
-        <View style={styles.timerBadge}>
-          <Text style={styles.timerText}>
-            {fmtMMSS(Math.min(elapsedSec, MAX_SECONDS))}/{fmtMMSS(MAX_SECONDS)}
-          </Text>
-        </View>
-      )}
+
+      <View style={styles.timerBadge}>
+        <Text style={styles.timerText}>
+          {fmtMMSS(elapsedSec)}/{fmtMMSS(MAX_SECONDS)}
+        </Text>
+      </View>
+
       <UploadControls
         isRecording={isRecording}
-        onFlip={() => setFacing(facing === "back" ? "front" : "back")}
+        flipDisabled={flipDisabled}
+        recordDisabled={recordDisabled}
+        onFlip={() => setFacing((side) => (side === "back" ? "front" : "back"))}
         onRecordStart={startRecording}
         onRecordStop={stopRecording}
-        onPickFromLibrary={pickFromLibrary}
       />
     </View>
   );
@@ -222,11 +271,11 @@ export default function UploadCaptureScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+    backgroundColor: "#000",
   },
   closeButton: {
     position: "absolute",
     top: 40,
-    // right: 20,
     padding: 20,
   },
   closeButtonIcon: {
@@ -236,20 +285,51 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
+    paddingHorizontal: 24,
+    gap: 12,
+    paddingBottom: 100,
+  },
+  permissionTitle: {
+    color: "#fff",
+    fontSize: 29,
+    fontWeight: "700",
+    textAlign: "center",
   },
   permissionText: {
-    color: "#fff",
+    color: "#b8bdc5",
     fontSize: 16,
+    lineHeight: 23,
+    maxWidth: 300,
     textAlign: "center",
     marginBottom: 12,
   },
   permissionButton: {
-    backgroundColor: "#333",
-    padding: 12,
-    borderRadius: 8,
+    width: "100%",
+    maxWidth: 320,
+    minHeight: 58,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    backgroundColor: "#15181e",
+    borderColor: "#353b45",
+    borderWidth: 1,
+    borderRadius: 16,
+  },
+  permissionIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: "#23333e",
+    alignItems: "center",
+    justifyContent: "center",
   },
   permissionButtonText: {
+    flex: 1,
     color: "#fff",
+    fontSize: 16,
+    fontWeight: "600",
   },
   timerBadge: {
     position: "absolute",
