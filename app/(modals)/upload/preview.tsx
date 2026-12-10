@@ -13,11 +13,17 @@ import { setStatusBarStyle } from "expo-status-bar";
 export default function PreviewScreen() {
   const { contentUri } = useLocalSearchParams<{ contentUri: string }>();
   const router = useRouter();
-  const [image, setImage] = useState<string | null>(null);
+  const [thumbnail, setThumbnail] = useState<{
+    uri: string;
+    width: number;
+    height: number;
+  } | null>(null);
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(1);
   const [isSliding, setIsSliding] = useState(false);
-  const [contentFit, setContentFit] = useState<"contain" | "cover">("contain");
+  const contentFit = thumbnail
+    ? fitFromWH(thumbnail.width, thumbnail.height)
+    : "contain";
 
   const player = useVideoPlayer(contentUri, (player) => {
     player.loop = true;
@@ -32,10 +38,13 @@ export default function PreviewScreen() {
           time: 1,
         }
       );
-      setImage(uri);
-      setContentFit(fitFromWH(width, height));
+      setThumbnail({ uri, width, height });
     } catch (e) {
       console.warn(e);
+      Alert.alert(
+        "Couldn’t prepare thumbnail",
+        "Go back and try opening the clip again.",
+      );
     }
   };
 
@@ -45,10 +54,18 @@ export default function PreviewScreen() {
       router.back();
       return;
     }
+    if (!thumbnail) return;
+
     player.pause();
     router.push({
       pathname: "/(modals)/upload/edit",
-      params: { contentUri, thumbnailUri: image, contentFit },
+      params: {
+        contentUri,
+        thumbnailUri: thumbnail.uri,
+        thumbnailWidth: String(thumbnail.width),
+        thumbnailHeight: String(thumbnail.height),
+        contentFit,
+      },
     });
   };
 
@@ -136,6 +153,7 @@ export default function PreviewScreen() {
       <TouchableOpacity
         style={styles.nextButton}
         onPress={handleNext}
+        disabled={!thumbnail}
         accessibilityLabel="Next"
         activeOpacity={0.8}
       >

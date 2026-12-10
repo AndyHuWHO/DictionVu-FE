@@ -6,6 +6,8 @@ export interface MediaMetadata {
   durationSeconds: number;
   fileSizeBytes: number;
   visibility: "PUBLIC" | "PRIVATE";
+  width?: number;
+  height?: number;
 }
 
 export interface InitiateMediaUploadRequest extends MediaMetadata {

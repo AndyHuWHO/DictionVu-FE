@@ -21,16 +21,20 @@ import { setStatusBarStyle } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useDispatch, useSelector } from "react-redux";
+import type { MediaMetadata } from "@/redux/features/mediaUpload/types";
 import { uploadMediaThunk } from "@/redux/features/mediaUpload/mediaUploadThunks";
 import { RootState, AppDispatch } from "@/redux/store";
 import { File } from "expo-file-system";
 
 export default function EditMediaScreen() {
-  const { contentUri, thumbnailUri, contentFit } = useLocalSearchParams<{
-    contentUri: string;
-    thumbnailUri: string;
-    contentFit?: "contain" | "cover";
-  }>();
+  const { contentUri, thumbnailUri, thumbnailWidth, thumbnailHeight, contentFit } =
+    useLocalSearchParams<{
+      contentUri: string;
+      thumbnailUri: string;
+      thumbnailWidth?: string;
+      thumbnailHeight?: string;
+      contentFit?: "contain" | "cover";
+    }>();
   const router = useRouter();
 
   const [description, setDescription] = useState("");
@@ -130,24 +134,38 @@ export default function EditMediaScreen() {
   };
 
   const handleConfirm = () => {
+    const width = Number(thumbnailWidth);
+    const height = Number(thumbnailHeight);
+
+    if (
+      !contentUri ||
+      !thumbnailUri ||
+      !Number.isInteger(width) ||
+      !Number.isInteger(height) ||
+      width <= 0 ||
+      height <= 0
+    ) {
+      Alert.alert("Thumbnail unavailable", "Go back to Preview and try again.");
+      return;
+    }
+
     if (!durationSeconds || !fileSizeBytes) {
       Alert.alert("Missing data", "Duration or file size is missing.");
       return;
     }
 
-    const metadata = {
+    const metadata: MediaMetadata = {
       description,
       words,
       tags,
       durationSeconds: Number(durationSeconds),
       fileSizeBytes,
-      visibility: isPublic ? ("PUBLIC" as "PUBLIC") : ("PRIVATE" as "PRIVATE"),
+      visibility: isPublic ? "PUBLIC" : "PRIVATE",
+      width,
+      height,
     };
 
-    const localUris = {
-      contentUri: contentUri!,
-      thumbnailUri: thumbnailUri!,
-    };
+    const localUris = { contentUri, thumbnailUri };
 
     dispatch(uploadMediaThunk({ metadata, localUris }));
 
