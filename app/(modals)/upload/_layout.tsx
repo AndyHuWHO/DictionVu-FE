@@ -7,10 +7,7 @@ export default function UploadLayout() {
       <Stack.Screen
         name="capture"
         options={{
-          // immersive, dark UI for camera
-          // statusBarStyle: "light",
           contentStyle: { backgroundColor: "#000" },
-          // avoid accidental back-swipe during recording (iOS)
           gestureEnabled: false,
         }}
       />

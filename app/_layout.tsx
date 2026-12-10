@@ -30,6 +30,16 @@ export default function RootLayout() {
                 }}
               />
               <Stack.Screen
+                name="upload-source"
+                options={{
+                  headerShown: false,
+                  presentation: "transparentModal",
+                  contentStyle: { backgroundColor: "transparent" },
+                  animation: "fade",
+                  gestureEnabled: false,
+                }}
+              />
+              <Stack.Screen
                 name="(modals)"
                 options={{
                   headerShown: false,

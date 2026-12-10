@@ -68,12 +68,12 @@ export default function UploadCaptureScreen() {
     router.dismiss();
   };
 
-  useFocusEffect(() => {
-    setStatusBarStyle("light");
-    return () => {
-      setStatusBarStyle("auto");
-    };
-  });
+  // useFocusEffect(() => {
+  //   setStatusBarStyle("light");
+  //   return () => {
+  //     setStatusBarStyle("auto");
+  //   };
+  // });
 
   useEffect(() => {
     const requestAllPermissions = async () => {
@@ -136,6 +136,8 @@ export default function UploadCaptureScreen() {
       allowsEditing: true,
       videoMaxDuration: MAX_SECONDS,
       quality: 0.7,
+      presentationStyle: ImagePicker.UIImagePickerPresentationStyle.FULL_SCREEN,
+      videoExportPreset: ImagePicker.VideoExportPreset.HighestQuality,
     });
 
     if (!result.canceled && result.assets && result.assets.length > 0) {
@@ -236,6 +238,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   permissionText: {
+    color: "#fff",
     fontSize: 16,
     textAlign: "center",
     marginBottom: 12,

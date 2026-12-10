@@ -1,5 +1,5 @@
 // components/media/VideoItem.tsx
-import { useEffect, useState, memo } from "react";
+import { useEffect, useRef, useState, memo } from "react";
 import {
   View,
   StyleSheet,
@@ -24,6 +24,7 @@ type Props = {
 function VideoItem({ media, isVisible, isTabFocused, height }: Props) {
   const isActiveRow = isVisible && isTabFocused;
   const [pausedByUser, setPausedByUser] = useState(false);
+  const shouldReplayOnNextActivation = useRef(true);
   const contentFit = fitFromWH(media.width ?? undefined, media.height ?? undefined);
   const [playbackSpeed, setPlaybackSpeed] = useState(1.0);
   const { data: userProfile } = useGetUserProfileQuery(media.authUserId);
@@ -33,22 +34,38 @@ function VideoItem({ media, isVisible, isTabFocused, height }: Props) {
   });
 
   useEffect(() => {
+    console.log(media.height, media.width, contentFit);
+  }, [media, contentFit]);
+
+  useEffect(() => {
     if (!player) return;
     if (!isActiveRow || pausedByUser) return;
     player.playbackRate = playbackSpeed;
   }, [player, playbackSpeed, isActiveRow, pausedByUser]);
 
-  // Restart playback when the row becomes active.
+  // Restart when the row is selected again. Resume after a focus change.
   useEffect(() => {
-    if (!isActiveRow) {
+    if (!isVisible) {
       player.pause();
+      shouldReplayOnNextActivation.current = true;
       setPausedByUser(false);
+      setPlaybackSpeed(1.0);
       return;
     }
 
-    setPlaybackSpeed(1.0);
-    player.replay();
-  }, [isActiveRow, player]);
+    if (!isTabFocused || pausedByUser) {
+      player.pause();
+      return;
+    }
+
+    if (shouldReplayOnNextActivation.current) {
+      shouldReplayOnNextActivation.current = false;
+      player.replay();
+      return;
+    }
+
+    player.play();
+  }, [isVisible, isTabFocused, pausedByUser, player]);
 
   // Treat leaving the app like tapping Pause on the active video.
   useEffect(() => {
@@ -67,13 +84,7 @@ function VideoItem({ media, isVisible, isTabFocused, height }: Props) {
   const handleTogglePlay = () => {
     if (!isActiveRow) return;
 
-    if (pausedByUser) {
-      player.play();
-      setPausedByUser(false);
-    } else {
-      player.pause();
-      setPausedByUser(true);
-    }
+    setPausedByUser((paused) => !paused);
   };
 
   return (

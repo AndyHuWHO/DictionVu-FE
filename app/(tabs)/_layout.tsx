@@ -1,10 +1,9 @@
 // app/(tabs)/_layout.tsx
-import { Tabs } from "expo-router";
+import { Tabs, useRouter } from "expo-router";
 import Feather from "@expo/vector-icons/Feather";
 import { useThemeContext } from "@/context/ThemeContext";
 import { Colors } from "@/constants/Colors";
 import { ThemedText } from "@/components/themed/ThemedText";
-import { useRouter } from "expo-router";
 import { useSelector } from "react-redux";
 import { RootState } from "@/redux/store";
 
@@ -111,7 +110,7 @@ export default function TabLayout() {
           tabPress: (e) => {
             e.preventDefault(); //avoid switching the tab
             if (!requireAuth()) return;
-            router.push("/(modals)/upload/capture");
+            router.push("/upload-source");
           },
         }}
       />
