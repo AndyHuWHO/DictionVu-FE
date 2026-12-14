@@ -101,13 +101,6 @@ export default function EditMediaScreen() {
         console.error("Error retrieving file info:", err);
       }
     })();
-    // FileSystem.getInfoAsync(contentUri as string).then((info) => {
-    //   if (info.exists && info.size != null) {
-    //     setFileSizeBytes(info.size);
-    //   } else {
-    //     console.warn("Could not retrieve file size");
-    //   }
-    // });
   }, [contentUri, thumbnailUri]);
 
   const addWord = () => {

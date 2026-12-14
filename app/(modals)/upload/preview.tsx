@@ -1,7 +1,9 @@
 // app/(modals)/upload/preview.tsx
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import { useVideoPlayer, VideoView } from "expo-video";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { useIsFocused } from "@react-navigation/native";
+import { useEvent } from "expo";
 import { View, TouchableOpacity, Text, Alert, StyleSheet } from "react-native";
 import * as VideoThumbnails from "expo-video-thumbnails";
 import Slider from "@react-native-community/slider";
@@ -13,38 +15,33 @@ import { setStatusBarStyle } from "expo-status-bar";
 export default function PreviewScreen() {
   const { contentUri } = useLocalSearchParams<{ contentUri: string }>();
   const router = useRouter();
+  const isFocused = useIsFocused();
   const [thumbnail, setThumbnail] = useState<{
     uri: string;
     width: number;
     height: number;
   } | null>(null);
   const [progress, setProgress] = useState(0);
-  const [duration, setDuration] = useState(1);
+  const [duration, setDuration] = useState(0);
   const [isSliding, setIsSliding] = useState(false);
+  const pausedByUser = useRef(false);
   const contentFit = thumbnail
     ? fitFromWH(thumbnail.width, thumbnail.height)
     : "contain";
 
   const player = useVideoPlayer(contentUri, (player) => {
     player.loop = true;
-    player.play();
+  });
+  const { isPlaying } = useEvent(player, "playingChange", {
+    isPlaying: player.playing,
   });
 
-  const generateThumbnail = async () => {
-    try {
-      const { uri, width, height } = await VideoThumbnails.getThumbnailAsync(
-        contentUri,
-        {
-          time: 1,
-        }
-      );
-      setThumbnail({ uri, width, height });
-    } catch (e) {
-      console.warn(e);
-      Alert.alert(
-        "Couldn’t prepare thumbnail",
-        "Go back and try opening the clip again.",
-      );
+  const togglePlayback = () => {
+    pausedByUser.current = isPlaying;
+    if (isPlaying) {
+      player.pause();
+    } else {
+      player.play();
     }
   };
 
@@ -56,7 +53,6 @@ export default function PreviewScreen() {
     }
     if (!thumbnail) return;
 
-    player.pause();
     router.push({
       pathname: "/(modals)/upload/edit",
       params: {
@@ -75,35 +71,60 @@ export default function PreviewScreen() {
       router.back();
       return;
     }
-    const fetchThumbnail = async () => {
-      await generateThumbnail();
-    };
-    fetchThumbnail();
-  }, [contentUri]);
 
-  // Progress tracking
-  useEffect(() => {
-    if (!player) return;
-    const interval = setInterval(() => {
-      if (!isSliding && player.duration > 0) {
-        setProgress(player.currentTime);
-        setDuration(player.duration);
+    const generateThumbnail = async () => {
+      try {
+        const { uri, width, height } =
+          await VideoThumbnails.getThumbnailAsync(contentUri, { time: 1 });
+        setThumbnail({ uri, width, height });
+      } catch (error) {
+        console.warn(error);
+        Alert.alert(
+          "Couldn’t prepare thumbnail",
+          "Go back and try opening the clip again.",
+        );
       }
-    }, 100);
-    return () => clearInterval(interval);
-  }, [player, isSliding]);
+    };
 
-  useFocusEffect(
-    useCallback(() => {
-      let tick = setInterval(() => {
-        if (player && player.duration > 0) {
-          player.play();
-          clearInterval(tick);
-        }
-      }, 50);
-      return () => clearInterval(tick);
-    }, [player])
-  );
+    void generateThumbnail();
+  }, [contentUri, router]);
+
+  useEffect(() => {
+    const subscription = player.addListener("sourceLoad", ({ duration }) => {
+      setDuration(duration);
+    });
+
+    if (player.duration > 0) {
+      setDuration(player.duration);
+    }
+
+    return () => subscription.remove();
+  }, [player]);
+
+  // Clean up native player calls before Expo releases the player on unmount.
+  useLayoutEffect(() => {
+    if (!isFocused || isSliding) return;
+
+    const subscription = player.addListener("timeUpdate", ({ currentTime }) => {
+      setProgress(currentTime);
+    });
+    player.timeUpdateEventInterval = 0.1;
+
+    return () => {
+      subscription.remove();
+      player.timeUpdateEventInterval = 0;
+    };
+  }, [player, isFocused, isSliding]);
+
+  useLayoutEffect(() => {
+    if (!isFocused) return;
+
+    if (!pausedByUser.current) player.replay();
+
+    return () => {
+      player.pause();
+    };
+  }, [player, isFocused]);
 
   useFocusEffect(() => {
     setStatusBarStyle("light");
@@ -126,30 +147,43 @@ export default function PreviewScreen() {
         />
       </TouchableOpacity>
       <Text style={styles.previewTag}>Preview</Text>
-      <Text style={styles.timeText}>
-        {fmtMMSS(progress)} / {fmtMMSS(duration)}
-      </Text>
-      <Slider
-        style={styles.progressSlider}
-        minimumValue={0}
-        maximumValue={duration}
-        value={progress}
-        minimumTrackTintColor="#d8d8d8ff"
-        maximumTrackTintColor="#656565ff"
-        thumbTintColor="#d8d8d8ff"
-        onSlidingStart={() => setIsSliding(true)}
-        onSlidingComplete={(value) => {
-          setIsSliding(false);
-          if (player) player.currentTime = value;
-        }}
-        onValueChange={(value) => setProgress(value)}
-      />
       <VideoView
         player={player}
         style={styles.video}
         nativeControls={false}
         contentFit={contentFit}
       />
+      <View style={styles.playbackControls}>
+        <TouchableOpacity
+          style={styles.playbackButton}
+          onPress={togglePlayback}
+          disabled={duration <= 0}
+          accessibilityRole="button"
+          accessibilityLabel={isPlaying ? "Pause video" : "Play video"}
+        >
+          <Ionicons name={isPlaying ? "pause" : "play"} size={22} color="#fff" />
+        </TouchableOpacity>
+        <Text style={styles.timeText}>{fmtMMSS(progress)}</Text>
+        <Slider
+          style={styles.progressSlider}
+          minimumValue={0}
+          maximumValue={duration || 1}
+          value={progress}
+          disabled={duration <= 0}
+          accessibilityLabel="Video position"
+          minimumTrackTintColor="#fff"
+          maximumTrackTintColor="rgba(255, 255, 255, 0.45)"
+          thumbImage={require("../../../assets/images/slider-thumb.png")}
+          onSlidingStart={() => setIsSliding(true)}
+          onSlidingComplete={(value) => {
+            player.currentTime = value;
+            setProgress(value);
+            setIsSliding(false);
+          }}
+          onValueChange={setProgress}
+        />
+        <Text style={styles.timeText}>{fmtMMSS(duration)}</Text>
+      </View>
       <TouchableOpacity
         style={styles.nextButton}
         onPress={handleNext}
@@ -194,23 +228,33 @@ const styles = StyleSheet.create({
   closeButtonIcon: {
     color: "#fff",
   },
+  playbackControls: {
+    position: "absolute",
+    bottom: 106,
+    left: 16,
+    right: 16,
+    zIndex: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 8,
+    backgroundColor: "rgba(0, 0, 0, 0.45)",
+    borderRadius: 14,
+  },
+  playbackButton: {
+    width: 44,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   timeText: {
     color: "#fff",
     fontSize: 13,
-    textAlign: "center",
-    marginBottom: 4,
-    position: "absolute",
-    bottom: 160,
-    alignSelf: "center",
-    zIndex: 10,
+    fontVariant: ["tabular-nums"],
   },
   progressSlider: {
-    position: "absolute",
-    bottom: 120,
-    left: 0,
-    right: 0,
-    height: 32,
-    zIndex: 5,
+    flex: 1,
+    height: 44,
   },
   video: {
     flex: 1,
