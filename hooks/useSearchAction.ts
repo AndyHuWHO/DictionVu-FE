@@ -7,7 +7,7 @@ export function useSearchAction() {
 
   const performSearch = useCallback(
     (term: string,fromSearch: boolean) => {
-      const normalized = term.trim().toLowerCase();
+      const normalized = term.trim().replaceAll(" ", "").toLowerCase();
       if (!normalized) {
         return;
       }

@@ -45,13 +45,15 @@ export default function PreviewScreen() {
     }
   };
 
+  const hasDuration = Number.isFinite(duration) && duration > 0;
+
   const handleNext = () => {
     if (!contentUri) {
       Alert.alert("Missing media", "No media URI provided.");
       router.back();
       return;
     }
-    if (!thumbnail) return;
+    if (!thumbnail || !hasDuration) return;
 
     router.push({
       pathname: "/(modals)/upload/edit",
@@ -60,7 +62,7 @@ export default function PreviewScreen() {
         thumbnailUri: thumbnail.uri,
         thumbnailWidth: String(thumbnail.width),
         thumbnailHeight: String(thumbnail.height),
-        contentFit,
+        durationSeconds: duration,
       },
     });
   };
@@ -187,7 +189,7 @@ export default function PreviewScreen() {
       <TouchableOpacity
         style={styles.nextButton}
         onPress={handleNext}
-        disabled={!thumbnail}
+        disabled={!thumbnail || !hasDuration}
         accessibilityLabel="Next"
         activeOpacity={0.8}
       >

@@ -16,7 +16,6 @@ import {
   Switch,
 } from "react-native";
 import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
-import { useVideoPlayer } from "expo-video";
 import { setStatusBarStyle } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -26,41 +25,34 @@ import { uploadMediaThunk } from "@/redux/features/mediaUpload/mediaUploadThunks
 import { RootState, AppDispatch } from "@/redux/store";
 import { File } from "expo-file-system";
 
+
 export default function EditMediaScreen() {
-  const { contentUri, thumbnailUri, thumbnailWidth, thumbnailHeight, contentFit } =
-    useLocalSearchParams<{
-      contentUri: string;
-      thumbnailUri: string;
-      thumbnailWidth?: string;
-      thumbnailHeight?: string;
-      contentFit?: "contain" | "cover";
-    }>();
+  const {
+    contentUri,
+    thumbnailUri,
+    thumbnailWidth,
+    thumbnailHeight,
+    durationSeconds: rawDurationSeconds,
+  } = useLocalSearchParams<{
+    contentUri: string;
+    thumbnailUri: string;
+    thumbnailWidth?: string;
+    thumbnailHeight?: string;
+    durationSeconds?: string;
+  }>();
   const router = useRouter();
 
   const [description, setDescription] = useState("");
-  const MAX_WORDS = 100;
-
-  const countGraphemes = (text: string) => {
-    // if (typeof Intl !== "undefined" && Intl.Segmenter) {
-    // console.log("Using Intl.Segmenter for grapheme counting");
-    // const s = new Intl.Segmenter();
-    // return Array.from(s.segment(text)).length;
-    // }
-    // Fallback: counts code points (good enough for most cases)
-    return Array.from(text).length;
-  };
-
-  const handleDescriptionChange = (text: string) => {
-    const count = countGraphemes(text);
-    if (count <= MAX_WORDS) {
-      setDescription(text);
-    }
-  };
+  const MAX_DESCRIPTION_LENGTH = 100;
+  const MAX_RELATED_WORDS = 5;
+  const MAX_TAGS = 5;
 
   const [wordInput, setWordInput] = useState("");
   const [words, setWords] = useState<string[]>([]);
+  const wordLimitReached = words.length >= MAX_RELATED_WORDS;
   const [tagInput, setTagInput] = useState("");
   const [tags, setTags] = useState<string[]>([]);
+  const tagLimitReached = tags.length >= MAX_TAGS;
   const [isPublic, setIsPublic] = useState(true);
   const [fileSizeBytes, setFileSizeBytes] = useState<number | null>(null);
   // const [isInputFocused, setIsInputFocused] = useState(false);
@@ -70,8 +62,7 @@ export default function EditMediaScreen() {
     (state: RootState) => state.mediaUpload.status
   );
 
-  const player = useVideoPlayer(contentUri);
-  const durationSeconds = player?.duration.toFixed(1);
+  const durationSeconds = Number(rawDurationSeconds);
 
   useFocusEffect(() => {
     setStatusBarStyle("dark");
@@ -94,6 +85,7 @@ export default function EditMediaScreen() {
 
         if (info.exists && info.size != null) {
           setFileSizeBytes(info.size);
+          console.log("File size:", info.size, "bytes");
         } else {
           console.warn("Could not retrieve file size");
         }
@@ -104,18 +96,26 @@ export default function EditMediaScreen() {
   }, [contentUri, thumbnailUri]);
 
   const addWord = () => {
-    const trimmed = wordInput.trim();
-    if (trimmed && !words.includes(trimmed)) {
-      setWords([...words, trimmed]);
-      setWordInput("");
-    }
+    const word = wordInput.trim().replaceAll(" ", "").toLowerCase();
+    if (!word || wordLimitReached || words.includes(word)) return;
+
+    setWords((prev) =>
+      prev.length >= MAX_RELATED_WORDS || prev.includes(word)
+        ? prev
+        : [...prev, word],
+    );
+    setWordInput("");
   };
   const addTag = () => {
-    const trimmed = tagInput.trim();
-    if (trimmed && !tags.includes(trimmed)) {
-      setTags([...tags, trimmed]);
-      setTagInput("");
-    }
+    const tag = tagInput.trim().toLowerCase();
+    if (!tag || tagLimitReached || tags.includes(tag)) return;
+
+    setTags((prev) =>
+      prev.length >= MAX_TAGS || prev.includes(tag)
+        ? prev
+        : [...prev, tag],
+    );
+    setTagInput("");
   };
 
   const removeWord = (wordToRemove: string) => {
@@ -142,16 +142,61 @@ export default function EditMediaScreen() {
       return;
     }
 
-    if (!durationSeconds || !fileSizeBytes) {
-      Alert.alert("Missing data", "Duration or file size is missing.");
+    if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
+      Alert.alert("Video duration unavailable", "Go back to Preview and reopen the clip.");
+      return;
+    }
+
+    if (durationSeconds > 30) {
+      Alert.alert("Video is too long", "Choose a video that's 30 seconds or shorter.");
+      return;
+    }
+
+    if (fileSizeBytes === null || !Number.isFinite(fileSizeBytes) || fileSizeBytes <= 0) {
+      Alert.alert("Video file unavailable", "Go back and select or record the video again.");
+      return;
+    }
+
+    if (fileSizeBytes > 20_000_000) {
+      Alert.alert(
+        "Video is too large",
+        `This video is ${fileSizeBytes / 1_000_000} MB. The upload limit is 20 MB.`,
+      );
+      return;
+    }
+
+    const pendingWord = wordInput.trim().replaceAll(" ", "").toLowerCase();
+    const relatedWords =
+      pendingWord && !words.includes(pendingWord)
+        ? [...words, pendingWord]
+        : words;
+
+    if (relatedWords.length === 0) {
+      Alert.alert("Missing related words", "Please add at least one related word.");
+      return;
+    }
+
+    if (relatedWords.length > MAX_RELATED_WORDS) {
+      Alert.alert("Word limit reached", `You can add up to ${MAX_RELATED_WORDS} related words.`);
+      return;
+    }
+
+    const pendingTag = tagInput.trim().toLowerCase();
+    const relatedTags =
+      pendingTag && !tags.includes(pendingTag)
+        ? [...tags, pendingTag]
+        : tags;
+
+    if (relatedTags.length > MAX_TAGS) {
+      Alert.alert("Tag limit reached", `You can add up to ${MAX_TAGS} tags.`);
       return;
     }
 
     const metadata: MediaMetadata = {
       description,
-      words,
-      tags,
-      durationSeconds: Number(durationSeconds),
+      words: relatedWords,
+      tags: relatedTags,
+      durationSeconds,
       fileSizeBytes,
       visibility: isPublic ? "PUBLIC" : "PRIVATE",
       width,
@@ -185,63 +230,81 @@ export default function EditMediaScreen() {
           >
             {/* <StatusBar style="dark" /> */}
 
-            <TouchableOpacity
-              onPress={() => router.back()}
-              accessibilityLabel="Close"
-            >
-              <Ionicons name="chevron-back" size={28} />
-            </TouchableOpacity>
+            <View style={styles.header}>
+              <TouchableOpacity
+                onPress={() => router.back()}
+                accessibilityLabel="Close"
+              >
+                <Ionicons name="chevron-back" size={28} />
+              </TouchableOpacity>
 
-            {/* {isInputFocused && (
-                <TouchableOpacity
-                  onPress={handleConfirm}
-                  style={styles.topUploadButton}
-                  activeOpacity={0.85}
-                >
-                  <Text style={styles.topUploadButtonText}>Upload</Text>
-                </TouchableOpacity>
-              )} */}
-
-            <TouchableOpacity
-              onPress={handleConfirm}
-              style={styles.topUploadButton}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.topUploadButtonText}>Upload</Text>
-            </TouchableOpacity>
-
-            {/* ───── THUMBNAIL ───── */}
-            {thumbnailUri && (
-              <View style={styles.thumbnailWrapper}>
-                <Image
-                  source={{ uri: thumbnailUri }}
-                  style={styles.thumbnail}
-                  resizeMode={contentFit}
-                />
-              </View>
-            )}
+              <TouchableOpacity
+                onPress={handleConfirm}
+                style={styles.topUploadButton}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.topUploadButtonText}>Upload</Text>
+              </TouchableOpacity>
+            </View>
 
             {/* ───── FORM ───── */}
             <View style={styles.formSection}>
+              <View style={styles.descriptionRow}>
+                <View style={styles.descriptionContainer}>
+                  <TextInput
+                    style={styles.descriptionInput}
+                    placeholder="Write a description..."
+                    placeholderTextColor="#999"
+                    value={description}
+                    onChangeText={setDescription}
+                    maxLength={MAX_DESCRIPTION_LENGTH}
+                    multiline
+                    scrollEnabled
+                  />
+
+                  <Text
+                    style={[
+                      styles.descriptionCount,
+                      description.length > MAX_DESCRIPTION_LENGTH - 10 && {
+                        color: "red",
+                      },
+                    ]}
+                  >
+                    {description.length}/{MAX_DESCRIPTION_LENGTH} characters
+                  </Text>
+                </View>
+
+                {thumbnailUri && (
+                  <View style={styles.thumbnailWrapper}>
+                    <Image
+                      source={{ uri: thumbnailUri }}
+                      style={styles.thumbnail}
+                      resizeMode="cover"
+                    />
+                  </View>
+                )}
+              </View>
+
               {/* Word input */}
               <View style={styles.wordRow}>
                 <TextInput
                   style={styles.wordInput}
-                  placeholder="Add 1 - 5 related words"
+                  placeholder={wordLimitReached ? "Word limit reached" : "Add a related word"}
                   placeholderTextColor="#999"
                   value={wordInput}
+                  editable={!wordLimitReached}
+                  autoCapitalize="none"
                   onChangeText={setWordInput}
                   onSubmitEditing={addWord}
                   maxLength={20}
-                  //  onFocus={() => setIsInputFocused(true)}
-                  //   onBlur={() => setIsInputFocused(false)}
                 />
                 <TouchableOpacity
                   onPress={addWord}
-                  disabled={words.length >= 5}
+                  disabled={wordLimitReached}
+                  accessibilityState={{ disabled: wordLimitReached }}
                   style={[
                     styles.addButton,
-                    words.length >= 5 && styles.addButtonDisabled,
+                    wordLimitReached && styles.addButtonDisabled,
                   ]}
                 >
                   <Text style={styles.addButtonText}>Add</Text>
@@ -262,49 +325,27 @@ export default function EditMediaScreen() {
                 ))}
               </View>
 
-              {/* Description input */}
-              <TextInput
-                style={styles.descriptionInput}
-                placeholder="Write a description..."
-                placeholderTextColor="#999"
-                value={description}
-                onChangeText={handleDescriptionChange}
-                multiline
-                scrollEnabled // Allow internal scrolling
-                // onFocus={() => setIsInputFocused(true)}
-                // onBlur={() => setIsInputFocused(false)}
-              />
-
-              <Text
-                style={[
-                  styles.wordCount,
-                  countGraphemes(description) > MAX_WORDS - 10 && {
-                    color: "red",
-                  },
-                ]}
-              >
-                {countGraphemes(description)}/{MAX_WORDS} words
-              </Text>
               {/* Tag input */}
               <View style={styles.wordRow}>
                 <TextInput
                   style={styles.wordInput}
-                  placeholder="Add 1 - 5 related tags"
+                  placeholder={tagLimitReached ? "Tag limit reached" : "Add a related tag"}
                   placeholderTextColor="#999"
                   value={tagInput}
+                  editable={!tagLimitReached}
+                  autoCapitalize="none"
                   onChangeText={setTagInput}
                   onSubmitEditing={addTag}
                   maxLength={20}
-                  //   onFocus={() => setIsInputFocused(true)}
-                  // onBlur={() => setIsInputFocused(false)}
                 />
                 <TouchableOpacity
                   onPress={addTag}
-                  disabled={tags.length >= 5}
+                  disabled={tagLimitReached}
+                  accessibilityState={{ disabled: tagLimitReached }}
                   style={[
                     styles.addButton,
-                    { backgroundColor: "#008df8ff" },
-                    tags.length >= 5 && styles.addButtonDisabled,
+                    styles.tagBackground,
+                    tagLimitReached && styles.addButtonDisabled,
                   ]}
                 >
                   <Text style={[styles.addButtonText]}>#Tag</Text>
@@ -316,7 +357,7 @@ export default function EditMediaScreen() {
                 {tags.map((tag) => (
                   <TouchableOpacity
                     key={tag}
-                    style={styles.wordChip}
+                    style={[styles.wordChip, styles.tagBackground]}
                     onPress={() => removeTag(tag)}
                     activeOpacity={0.8}
                   >
@@ -362,43 +403,49 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     backgroundColor: "#fff",
   },
+  formSection: {
+    marginBottom: 28,
+  },
+  descriptionRow: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    gap: 16,
+    marginTop: 34,
+  },
+  descriptionContainer: {
+    flex: 1,
+    minWidth: 0,
+  },
+  descriptionInput: {
+    flex: 1,
+    fontSize: 16,
+    color: "#000",
+    textAlignVertical: "top",
+    padding: 0,
+  },
+  descriptionCount: {
+    fontSize: 12,
+    color: "#999",
+    textAlign: "right",
+    marginTop: 4,
+  },
   thumbnailWrapper: {
-    alignSelf: "center",
-    width: "30%",
-    height: "25%",
-    borderRadius: 6,
+    width: "40%",
+    aspectRatio: 3 / 4,
+    alignSelf: "flex-start",
+    borderRadius: 8,
     overflow: "hidden",
-    marginBottom: 20,
-    backgroundColor: "black",
+    backgroundColor: "#000",
   },
   thumbnail: {
     width: "100%",
     height: "100%",
   },
-  formSection: {
-    marginBottom: 28,
-  },
-  descriptionInput: {
-    borderBottomWidth: 1,
-    borderColor: "#ddd",
-    fontSize: 16,
-    paddingVertical: 20,
-    minHeight: 150,
-    maxHeight: 150, // limits height
-    color: "#000",
-    textAlignVertical: "top",
-  },
-  wordCount: {
-    fontSize: 12,
-    color: "#999",
-    textAlign: "right",
-    marginBottom: 5,
-  },
   wordRow: {
     flexDirection: "row",
     alignItems: "center",
     marginBottom: 20,
-    marginTop: 20,
+    marginTop: 30,
     gap: 10,
   },
   wordInput: {
@@ -428,19 +475,23 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   wordChip: {
-    backgroundColor: "#f0f0f0",
+    backgroundColor: "#f8aa00ff",
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 16,
   },
+  tagBackground: {
+    backgroundColor: "#008df8ff",
+  },
   wordChipText: {
-    fontSize: 14,
-    color: "#333",
+    fontSize: 15,
+    color: "#1f1f1f",
   },
   visibilityToggle: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    marginTop: 30,
     marginBottom: 32,
   },
   toggleLabel: {
@@ -464,10 +515,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "bold",
   },
+  header: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
   topUploadButton: {
-    position: "absolute",
-    top: 15,
-    right: 15,
     backgroundColor: "#ff0050",
     paddingVertical: 8,
     paddingHorizontal: 16,
