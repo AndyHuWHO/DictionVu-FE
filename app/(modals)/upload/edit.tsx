@@ -19,13 +19,12 @@ import { useLocalSearchParams, useRouter, useFocusEffect } from "expo-router";
 import { setStatusBarStyle } from "expo-status-bar";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useDispatch, useSelector } from "react-redux";
+import { useDispatch } from "react-redux";
 import type { MediaMetadata } from "@/redux/features/mediaUpload/types";
 import { uploadMediaThunk } from "@/redux/features/mediaUpload/mediaUploadThunks";
-import { RootState, AppDispatch } from "@/redux/store";
+import { AppDispatch } from "@/redux/store";
 import { File } from "expo-file-system";
 import { useUploadDraft } from "@/context/UploadDraftContext";
-
 
 export default function EditMediaScreen() {
   const {
@@ -56,9 +55,6 @@ export default function EditMediaScreen() {
   // const [isInputFocused, setIsInputFocused] = useState(false);
 
   const dispatch = useDispatch<AppDispatch>();
-  const uploadStatus = useSelector(
-    (state: RootState) => state.mediaUpload.status
-  );
 
   const durationSeconds = Number(rawDurationSeconds);
 
@@ -96,7 +92,11 @@ export default function EditMediaScreen() {
   const addWord = () => {
     setDraft((prev) => {
       const word = prev.wordInput.trim().replaceAll(" ", "").toLowerCase();
-      if (!word || prev.words.length >= MAX_RELATED_WORDS || prev.words.includes(word)) {
+      if (
+        !word ||
+        prev.words.length >= MAX_RELATED_WORDS ||
+        prev.words.includes(word)
+      ) {
         return prev;
       }
 
@@ -110,7 +110,7 @@ export default function EditMediaScreen() {
 
   const addTag = () => {
     setDraft((prev) => {
-      const tag = prev.tagInput.trim().toLowerCase();
+      const tag = prev.tagInput.trim().replaceAll(" ", "").toLowerCase();
       if (!tag || prev.tags.length >= MAX_TAGS || prev.tags.includes(tag)) {
         return prev;
       }
@@ -154,17 +154,30 @@ export default function EditMediaScreen() {
     }
 
     if (!Number.isFinite(durationSeconds) || durationSeconds <= 0) {
-      Alert.alert("Video duration unavailable", "Go back to Preview and reopen the clip.");
+      Alert.alert(
+        "Video duration unavailable",
+        "Go back to Preview and reopen the clip.",
+      );
       return;
     }
 
     if (durationSeconds > 30) {
-      Alert.alert("Video is too long", "Choose a video that's 30 seconds or shorter.");
+      Alert.alert(
+        "Video is too long",
+        "Choose a video that's 30 seconds or shorter.",
+      );
       return;
     }
 
-    if (fileSizeBytes === null || !Number.isFinite(fileSizeBytes) || fileSizeBytes <= 0) {
-      Alert.alert("Video file unavailable", "Go back and select or record the video again.");
+    if (
+      fileSizeBytes === null ||
+      !Number.isFinite(fileSizeBytes) ||
+      fileSizeBytes <= 0
+    ) {
+      Alert.alert(
+        "Video file unavailable",
+        "Go back and select or record the video again.",
+      );
       return;
     }
 
@@ -176,37 +189,18 @@ export default function EditMediaScreen() {
       return;
     }
 
-    const pendingWord = wordInput.trim().replaceAll(" ", "").toLowerCase();
-    const relatedWords =
-      pendingWord && !words.includes(pendingWord)
-        ? [...words, pendingWord]
-        : words;
-
-    if (relatedWords.length === 0) {
-      Alert.alert("Missing related words", "Please add at least one related word.");
-      return;
-    }
-
-    if (relatedWords.length > MAX_RELATED_WORDS) {
-      Alert.alert("Word limit reached", `You can add up to ${MAX_RELATED_WORDS} related words.`);
-      return;
-    }
-
-    const pendingTag = tagInput.trim().toLowerCase();
-    const relatedTags =
-      pendingTag && !tags.includes(pendingTag)
-        ? [...tags, pendingTag]
-        : tags;
-
-    if (relatedTags.length > MAX_TAGS) {
-      Alert.alert("Tag limit reached", `You can add up to ${MAX_TAGS} tags.`);
+    if (words.length === 0) {
+      Alert.alert(
+        "Missing related words",
+        "Please add at least one related word.",
+      );
       return;
     }
 
     const metadata: MediaMetadata = {
       description,
-      words: relatedWords,
-      tags: relatedTags,
+      words,
+      tags,
       durationSeconds,
       fileSizeBytes,
       visibility: isPublic ? "PUBLIC" : "PRIVATE",
@@ -227,7 +221,7 @@ export default function EditMediaScreen() {
         flex: 1,
         backgroundColor: "#fff",
       }}
-      edges={["top", "bottom"]} 
+      edges={["top", "bottom"]}
     >
       <KeyboardAvoidingView
         style={{ flex: 1 }}
@@ -314,7 +308,11 @@ export default function EditMediaScreen() {
               <View style={styles.wordRow}>
                 <TextInput
                   style={styles.wordInput}
-                  placeholder={wordLimitReached ? "Word limit reached" : "Add a related word"}
+                  placeholder={
+                    wordLimitReached
+                      ? "Word limit reached"
+                      : "Add a related word"
+                  }
                   placeholderTextColor="#999"
                   value={wordInput}
                   editable={!wordLimitReached}
@@ -347,7 +345,7 @@ export default function EditMediaScreen() {
                     onPress={() => removeWord(word)}
                     activeOpacity={0.8}
                   >
-                    <Text style={styles.wordChipText}>${word} ×</Text>
+                    <Text style={styles.wordChipText}>{word} ×</Text>
                   </TouchableOpacity>
                 ))}
               </View>
@@ -356,7 +354,9 @@ export default function EditMediaScreen() {
               <View style={styles.wordRow}>
                 <TextInput
                   style={styles.wordInput}
-                  placeholder={tagLimitReached ? "Tag limit reached" : "Add a related tag"}
+                  placeholder={
+                    tagLimitReached ? "Tag limit reached" : "Add a related tag"
+                  }
                   placeholderTextColor="#999"
                   value={tagInput}
                   editable={!tagLimitReached}
