@@ -24,6 +24,7 @@ import type { MediaMetadata } from "@/redux/features/mediaUpload/types";
 import { uploadMediaThunk } from "@/redux/features/mediaUpload/mediaUploadThunks";
 import { RootState, AppDispatch } from "@/redux/store";
 import { File } from "expo-file-system";
+import { useUploadDraft } from "@/context/UploadDraftContext";
 
 
 export default function EditMediaScreen() {
@@ -42,18 +43,15 @@ export default function EditMediaScreen() {
   }>();
   const router = useRouter();
 
-  const [description, setDescription] = useState("");
+  const { draft, setDraft } = useUploadDraft();
+  const { description, wordInput, words, tagInput, tags, isPublic } = draft;
+
   const MAX_DESCRIPTION_LENGTH = 100;
   const MAX_RELATED_WORDS = 5;
   const MAX_TAGS = 5;
 
-  const [wordInput, setWordInput] = useState("");
-  const [words, setWords] = useState<string[]>([]);
   const wordLimitReached = words.length >= MAX_RELATED_WORDS;
-  const [tagInput, setTagInput] = useState("");
-  const [tags, setTags] = useState<string[]>([]);
   const tagLimitReached = tags.length >= MAX_TAGS;
-  const [isPublic, setIsPublic] = useState(true);
   const [fileSizeBytes, setFileSizeBytes] = useState<number | null>(null);
   // const [isInputFocused, setIsInputFocused] = useState(false);
 
@@ -96,34 +94,47 @@ export default function EditMediaScreen() {
   }, [contentUri, thumbnailUri]);
 
   const addWord = () => {
-    const word = wordInput.trim().replaceAll(" ", "").toLowerCase();
-    if (!word || wordLimitReached || words.includes(word)) return;
+    setDraft((prev) => {
+      const word = prev.wordInput.trim().replaceAll(" ", "").toLowerCase();
+      if (!word || prev.words.length >= MAX_RELATED_WORDS || prev.words.includes(word)) {
+        return prev;
+      }
 
-    setWords((prev) =>
-      prev.length >= MAX_RELATED_WORDS || prev.includes(word)
-        ? prev
-        : [...prev, word],
-    );
-    setWordInput("");
+      return {
+        ...prev,
+        words: [...prev.words, word],
+        wordInput: "",
+      };
+    });
   };
-  const addTag = () => {
-    const tag = tagInput.trim().toLowerCase();
-    if (!tag || tagLimitReached || tags.includes(tag)) return;
 
-    setTags((prev) =>
-      prev.length >= MAX_TAGS || prev.includes(tag)
-        ? prev
-        : [...prev, tag],
-    );
-    setTagInput("");
+  const addTag = () => {
+    setDraft((prev) => {
+      const tag = prev.tagInput.trim().toLowerCase();
+      if (!tag || prev.tags.length >= MAX_TAGS || prev.tags.includes(tag)) {
+        return prev;
+      }
+
+      return {
+        ...prev,
+        tags: [...prev.tags, tag],
+        tagInput: "",
+      };
+    });
   };
 
   const removeWord = (wordToRemove: string) => {
-    setWords((prev) => prev.filter((w) => w !== wordToRemove));
+    setDraft((prev) => ({
+      ...prev,
+      words: prev.words.filter((word) => word !== wordToRemove),
+    }));
   };
 
   const removeTag = (tagToRemove: string) => {
-    setTags((prev) => prev.filter((t) => t !== tagToRemove));
+    setDraft((prev) => ({
+      ...prev,
+      tags: prev.tags.filter((tag) => tag !== tagToRemove),
+    }));
   };
 
   const handleConfirm = () => {
@@ -227,6 +238,8 @@ export default function EditMediaScreen() {
             contentContainerStyle={styles.container}
             keyboardShouldPersistTaps="handled"
             contentInsetAdjustmentBehavior="automatic"
+            // alwaysBounceVertical={false}
+            // horizontal={true}
           >
             {/* <StatusBar style="dark" /> */}
 
@@ -256,7 +269,9 @@ export default function EditMediaScreen() {
                     placeholder="Write a description..."
                     placeholderTextColor="#999"
                     value={description}
-                    onChangeText={setDescription}
+                    onChangeText={(text) =>
+                      setDraft((prev) => ({ ...prev, description: text }))
+                    }
                     maxLength={MAX_DESCRIPTION_LENGTH}
                     multiline
                     scrollEnabled
@@ -275,13 +290,23 @@ export default function EditMediaScreen() {
                 </View>
 
                 {thumbnailUri && (
-                  <View style={styles.thumbnailWrapper}>
+                  <TouchableOpacity
+                    style={styles.thumbnailWrapper}
+                    onPress={() => router.back()}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel="Preview video"
+                  >
                     <Image
                       source={{ uri: thumbnailUri }}
                       style={styles.thumbnail}
                       resizeMode="cover"
                     />
-                  </View>
+                    <View style={styles.thumbnailOverlay}>
+                      <Ionicons name="play" size={12} color="#fff" />
+                      <Text style={styles.thumbnailPreviewText}>Preview</Text>
+                    </View>
+                  </TouchableOpacity>
                 )}
               </View>
 
@@ -294,7 +319,9 @@ export default function EditMediaScreen() {
                   value={wordInput}
                   editable={!wordLimitReached}
                   autoCapitalize="none"
-                  onChangeText={setWordInput}
+                  onChangeText={(text) =>
+                    setDraft((prev) => ({ ...prev, wordInput: text }))
+                  }
                   onSubmitEditing={addWord}
                   maxLength={20}
                 />
@@ -334,7 +361,9 @@ export default function EditMediaScreen() {
                   value={tagInput}
                   editable={!tagLimitReached}
                   autoCapitalize="none"
-                  onChangeText={setTagInput}
+                  onChangeText={(text) =>
+                    setDraft((prev) => ({ ...prev, tagInput: text }))
+                  }
                   onSubmitEditing={addTag}
                   maxLength={20}
                 />
@@ -373,7 +402,9 @@ export default function EditMediaScreen() {
 
                 <Switch
                   value={isPublic}
-                  onValueChange={setIsPublic}
+                  onValueChange={(value) =>
+                    setDraft((prev) => ({ ...prev, isPublic: value }))
+                  }
                   thumbColor="#fff"
                   trackColor={{ false: "#ccc", true: "#02b881ff" }}
                   style={{ transform: [{ scale: 0.8 }] }}
@@ -440,6 +471,23 @@ const styles = StyleSheet.create({
   thumbnail: {
     width: "100%",
     height: "100%",
+  },
+  thumbnailOverlay: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    paddingVertical: 6,
+    backgroundColor: "rgba(0, 0, 0, 0.4)",
+  },
+  thumbnailPreviewText: {
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "500",
   },
   wordRow: {
     flexDirection: "row",
